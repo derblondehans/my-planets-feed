@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<!--
+================================================================================
+  LIZENZEN / LICENSES
+================================================================================
+
+  VGA Planets Nu – Aktivitäts-Feed
+  Entwickelt mit Claude (Anthropic). Eigenständiges Werk, frei nutzbar.
+
+  ── React 18 ────────────────────────────────────────────────────────────────
+  MIT License
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+  Quelle: https://github.com/facebook/react/blob/main/LICENSE
+
+  ── Babel Standalone ────────────────────────────────────────────────────────
+  MIT License
+  Copyright (c) 2014-present Sebastian McKenzie and other contributors
+
+  (Gleicher MIT-Lizenztext wie oben)
+  Quelle: https://github.com/babel/babel/blob/main/LICENSE
+
+  ── Node.js (proxy.js) ──────────────────────────────────────────────────────
+  MIT License
+  Copyright Node.js contributors. All rights reserved.
+
+  (Gleicher MIT-Lizenztext wie oben)
+  Quelle: https://github.com/nodejs/node/blob/main/LICENSE
+
+  ── Planets.nu API ──────────────────────────────────────────────────────────
+  Die Planets.nu API wird von planets.nu bereitgestellt.
+  Nutzung gemäß der offiziellen API-Dokumentation unter:
+  https://help.planets.nu/API
+  Bitte die Nutzungsbedingungen von planets.nu beachten:
+  https://planets.nu/terms
+
+================================================================================
+-->
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VGA Planets – Aktivitäts-Feed</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Courier New', monospace;
+    background: #0a0a1a;
+    color: #c8d8f0;
+    min-height: 100vh;
+  }
+
+  .stars-bg {
+    position: fixed; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, #ffffff44, transparent),
+      radial-gradient(1px 1px at 38% 62%, #ffffff33, transparent),
+      radial-gradient(1px 1px at 68% 14%, #ffffff55, transparent),
+      radial-gradient(1px 1px at 84% 76%, #ffffff22, transparent),
+      radial-gradient(1px 1px at 22% 84%, #ffffff44, transparent),
+      radial-gradient(1px 1px at 54% 38%, #ffffff33, transparent),
+      radial-gradient(1px 1px at 91% 44%, #ffffff44, transparent),
+      radial-gradient(2px 2px at 8%  52%, #4488ff22, transparent),
+      radial-gradient(2px 2px at 62% 82%, #4488ff22, transparent),
+      radial-gradient(1px 1px at 45% 25%, #ffffff33, transparent),
+      radial-gradient(1px 1px at 76% 55%, #ffffff22, transparent),
+      radial-gradient(1px 1px at 30% 70%, #ffffff44, transparent);
+    pointer-events: none; z-index: 0;
+  }
+
+  #root {
+    position: relative; z-index: 1;
+    max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem;
+  }
+</style>
+</head>
+<body>
+<div class="stars-bg"></div>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useCallback } = React;
+
+// ── Internationalisierung ────────────────────────────────────────────────────
+const LANG = (navigator.language || 'en').startsWith('de') ? 'de' : 'en';
+const T = {
+  de: {
+    subtitle:          'aktivitäts-feed',
+    sectionLogin:      '// einloggen',
+    usernameLabel:     'Benutzername',
+    usernamePlaceholder: 'dein Planets.nu Login',
+    passwordLabel:     'Passwort',
+    btnLogin:          '[ einloggen ]',
+    btnLoggingIn:      '[ logge ein... ]',
+    btnLogout:         '[ ausloggen ]',
+    proxyNote:         'Proxy muss laufen (localhost:8765) · Zugangsdaten werden nur an api.planets.nu weitergeleitet',
+    errLogin:          'Login fehlgeschlagen',
+    errNoApikey:       'Kein API-Key in der Antwort erhalten',
+    loggedInAs:        (u) => `Eingeloggt als ${u}`,
+    sectionFeed:       '// meine threads',
+    feedHint:          'Nur Threads, die du geschrieben oder in denen du geantwortet hast',
+    progressLogin:     'Logge ein...',
+    progressFeed:      (d, t) => `Lade Activity Feed: ${d}/${t} Einträge...`,
+    progressThreads:   (d, t) => `Lade vollständige Threads: ${d}/${t}...`,
+    emptyFeed:         '// keine Threads gefunden',
+    loading:           'laden...',
+    emptyResponse:     'Leere Antwort',
+    unknownUser:       'Unbekannt',
+    inGame:            (g) => `in ${g}`,
+    turnLabel:         (t) => `Turn ${t}`,
+    searchPlaceholder: 'Volltextsuche...',
+    searchNoMatch:     '// keine Treffer',
+    threadIncomplete:  '⚠ Vollständiger Thread konnte nicht geladen werden – zeige nur deinen Beitrag',
+    you:               'Du',
+    sectionOther:      '// sonstige aktivität',
+    otherHint:         'Aktivität ohne Nachrichtentext (z.B. Turn-Ereignisse) · neueste 20',
+    limitHint:         (n) => `Neueste ${n} Threads`,
+    showReplies:       (n) => `▸ ${n} Antwort${n === 1 ? '' : 'en'} anzeigen`,
+    hideReplies:       (n) => `▾ ${n} Antwort${n === 1 ? '' : 'en'} verbergen`,
+  },
+  en: {
+    subtitle:          'activity feed',
+    sectionLogin:      '// log in',
+    usernameLabel:     'Username',
+    usernamePlaceholder: 'your Planets.nu login',
+    passwordLabel:     'Password',
+    btnLogin:          '[ log in ]',
+    btnLoggingIn:      '[ logging in... ]',
+    btnLogout:         '[ log out ]',
+    proxyNote:         'Proxy must be running (localhost:8765) · credentials are only forwarded to api.planets.nu',
+    errLogin:          'Login failed',
+    errNoApikey:       'No API key received in response',
+    loggedInAs:        (u) => `Logged in as ${u}`,
+    sectionFeed:       '// my threads',
+    feedHint:          'Only threads you started or replied to at least once',
+    progressLogin:     'Logging in...',
+    progressFeed:      (d, t) => `Loading activity feed: ${d}/${t} entries...`,
+    progressThreads:   (d, t) => `Loading full threads: ${d}/${t}...`,
+    emptyFeed:         '// no threads found',
+    loading:           'loading...',
+    emptyResponse:     'Empty response',
+    unknownUser:       'Unknown',
+    inGame:            (g) => `in ${g}`,
+    turnLabel:         (t) => `Turn ${t}`,
+    searchPlaceholder: 'Full-text search...',
+    searchNoMatch:     '// no matches',
+    threadIncomplete:  '⚠ Could not load full thread – showing only your post',
+    you:               'You',
+    sectionOther:      '// other activity',
+    otherHint:         'Activity without message text (e.g. turn events) · newest 20',
+    limitHint:         (n) => `Newest ${n} threads`,
+    showReplies:       (n) => `▸ show ${n} repl${n === 1 ? 'y' : 'ies'}`,
+    hideReplies:       (n) => `▾ hide ${n} repl${n === 1 ? 'y' : 'ies'}`,
+  }
+}[LANG];
+
+const PROXY = 'http://localhost:8765';
+const RECENT_LIMIT = 20;
+
+async function apiFetch(path) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(PROXY + path, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const text = await r.text();
+    if (!text.trim()) throw new Error(T.emptyResponse);
+    return JSON.parse(text);
+  } catch(e) {
+    clearTimeout(timer);
+    throw e;
+  }
+}
+
+// ── Styles ──────────────────────────────────────────────────────────────────
+const S = {
+  header: {
+    display:'flex', alignItems:'center', gap:12,
+    marginBottom:'2rem', borderBottom:'0.5px solid #2a4a7a55', paddingBottom:'1rem'
+  },
+  logoIcon: {
+    width:38, height:38, border:'2px solid #3a7aff', borderRadius:'50%',
+    display:'flex', alignItems:'center', justifyContent:'center',
+    fontSize:18, color:'#3a7aff', flexShrink:0
+  },
+  logoText: { fontSize:15, fontWeight:'bold', letterSpacing:2, color:'#6ab0ff', textTransform:'uppercase' },
+  logoSub:  { fontSize:10, color:'#4a7aaa', letterSpacing:3 },
+
+  card: {
+    background:'#0d1528', border:'0.5px solid #2a4a7a44',
+    borderRadius:6, padding:'1.5rem', marginBottom:'1rem'
+  },
+  sectionTitle: {
+    fontSize:10, letterSpacing:3, color:'#4a7aaa',
+    textTransform:'uppercase', marginBottom:'1rem'
+  },
+  input: {
+    width:'100%', background:'#060d1a', border:'0.5px solid #2a4a7a',
+    borderRadius:4, padding:'10px 14px', fontFamily:'Courier New, monospace',
+    fontSize:13, color:'#a0c8f0', outline:'none'
+  },
+  label: {
+    display:'block', fontSize:10, letterSpacing:2,
+    color:'#4a7aaa', marginBottom:6, textTransform:'uppercase'
+  },
+  btn: {
+    background:'#0d2a5a', border:'0.5px solid #3a7aff', color:'#6ab0ff',
+    padding:'10px 24px', fontFamily:'Courier New, monospace', fontSize:11,
+    letterSpacing:3, textTransform:'uppercase', cursor:'pointer',
+    borderRadius:4, transition:'all 0.2s', marginTop:'0.5rem'
+  },
+  btnDisabled: {
+    opacity:0.4, cursor:'not-allowed'
+  },
+  error: {
+    marginTop:'1rem', padding:'10px 14px', background:'#1a0808',
+    border:'0.5px solid #7a2a2a', borderRadius:4, fontSize:11,
+    color:'#f09090', letterSpacing:0.5, lineHeight:1.6, whiteSpace:'pre-wrap'
+  },
+  progress: {
+    marginTop:'1rem', padding:'10px 14px', background:'#0d1020',
+    border:'0.5px solid #2a3a6a', borderRadius:4, fontSize:10,
+    color:'#3a7aff', letterSpacing:1
+  },
+  feedItem: {
+    background:'#060d1a', border:'0.5px solid #1a3a6a',
+    borderRadius:4, padding:'0.75rem 1rem', marginBottom:'0.5rem'
+  },
+  feedMeta: {
+    display:'flex', alignItems:'baseline', gap:8, marginBottom:6,
+    fontSize:11, flexWrap:'wrap'
+  },
+  feedAuthor: { color:'#6ab0ff', fontWeight:'bold' },
+  feedTime:   { color:'#3a6a9a', fontSize:10, marginLeft:'auto' },
+  feedGame:   { color:'#4acca0', fontSize:10 },
+  feedMessage: { fontSize:12, color:'#c8d8f0', lineHeight:1.5, whiteSpace:'pre-wrap' },
+
+  searchWrap: { marginBottom:'1rem' },
+  threadCard: {
+    background:'#060d1a', border:'0.5px solid #1a3a6a',
+    borderRadius:4, padding:'0.75rem 1rem', marginBottom:'0.75rem'
+  },
+  threadWarning: {
+    fontSize:10, color:'#c9a04a', marginBottom:'0.5rem', letterSpacing:0.5
+  },
+  postDivider: {
+    borderTop:'0.5px dashed #1a3a6a55', marginTop:'0.6rem', paddingTop:'0.6rem'
+  },
+  highlight: {
+    background:'#c9a04a', color:'#0a0a1a', borderRadius:2, padding:'0 2px'
+  },
+  ownBadge: {
+    fontSize:9, color:'#0a0a1a', background:'#4acca0', borderRadius:3,
+    padding:'1px 5px', letterSpacing:1, textTransform:'uppercase'
+  },
+  idLink: {
+    fontSize:10, color:'#3a6a9a', textDecoration:'none'
+  },
+  repliesToggle: {
+    background:'none', border:'none', color:'#4a7aaa', fontFamily:'Courier New, monospace',
+    fontSize:10, letterSpacing:1, cursor:'pointer', padding:'0.5rem 0 0 0'
+  },
+};
+
+// ── Spinner ──────────────────────────────────────────────────────────────────
+function Spinner({ text }) {
+  return (
+    <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:'1rem',padding:'3rem',color:'#3a6a9a',fontSize:11,letterSpacing:2}}>
+      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      <div style={{width:32,height:32,border:'1px solid #2a4a7a',borderTopColor:'#3a7aff',borderRadius:'50%',animation:'spin 1s linear infinite'}}/>
+      {text}
+    </div>
+  );
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Hebt alle Vorkommen von `needle` in `text` hervor (case-insensitive). Ohne Suchbegriff
+// wird der Text unverändert zurückgegeben.
+function highlightText(text, needle) {
+  if (!text || !needle) return text;
+  const parts = String(text).split(new RegExp(`(${escapeRegExp(needle)})`, 'ig'));
+  const needleLower = needle.toLowerCase();
+  return parts.map((part, i) =>
+    part.toLowerCase() === needleLower
+      ? <mark key={i} style={S.highlight}>{part}</mark>
+      : part
+  );
+}
+
+// Rendert nur <br>-Tags als echte Zeilenumbrüche; alles andere bleibt escapter Text,
+// damit fremder Nachrichteninhalt kein beliebiges HTML/Skript einschleusen kann.
+// Optional wird der Suchbegriff `needle` in jeder Zeile hervorgehoben.
+function renderMessage(text, needle) {
+  return text.split(/<br\s*\/?>/gi).map((line, i, arr) => (
+    <React.Fragment key={i}>
+      {highlightText(line, needle)}
+      {i < arr.length - 1 && <br />}
+    </React.Fragment>
+  ));
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString(LANG === 'de' ? 'de-DE' : 'en-US');
+}
+
+// ── Thread-Erkennung ──────────────────────────────────────────────────────────
+// Bestätigte Antwortstruktur von /account/thread?activityid=X:
+// { activity: [ { ...rootPost, _replies: [ {...reply, parentid: X}, ... ] } ], success: true }
+// Der Root-Post steckt also in activity[0], die Antworten verschachtelt in dessen
+// _replies-Array (nicht als flache Liste). parentid verweist bei Antworten auf die
+// activityid des Root-Posts.
+async function fetchFullThread(apikey, activityId) {
+  try {
+    const data = await apiFetch(`/account/thread?apikey=${encodeURIComponent(apikey)}&activityid=${encodeURIComponent(activityId)}`);
+    if (data && data.success === false) return null;
+    const root = Array.isArray(data.activity) ? data.activity[0] : null;
+    if (!root) return null;
+    const replies = Array.isArray(root._replies) ? root._replies : [];
+    return [root, ...replies];
+  } catch (e) {
+    // Thread konnte nicht geladen werden – Aufrufer fällt auf den eigenen Beitrag zurück
+  }
+  return null;
+}
+
+function normalizePost(p) {
+  return {
+    id: p.id,
+    sourcename: p.sourcename || p.username || p.author,
+    message: p.message || p.body || p.text,
+    dateadded: p.dateadded || p.date,
+    gamename: p.gamename,
+    turn: p.turn,
+  };
+}
+
+// Lädt für jeden eigenen Forum-Post (nach Möglichkeit) den vollständigen Thread nach.
+// Da die Aktivitäts-Objekte selbst kein bekanntes Gruppierungsfeld für "gehört zum
+// selben Thread" haben, wird stattdessen anhand der von /account/thread zurück-
+// gegebenen Post-IDs dedupliziert: mehrere eigene Antworten im selben Thread führen
+// zum selben Satz an Post-IDs und werden so zu einem einzigen Thread zusammengeführt.
+async function buildThreads(apikey, ownMessages, onProgress) {
+  const threads = [];
+  const claimedIds = new Set();
+  let done = 0;
+
+  for (const a of ownMessages) {
+    done++;
+    onProgress && onProgress(done, ownMessages.length);
+
+    if (claimedIds.has(a.id)) continue;
+
+    const fetched = await fetchFullThread(apikey, a.id);
+    let posts, complete;
+    if (fetched) {
+      posts = fetched.map(normalizePost);
+      complete = true;
+    } else {
+      posts = [normalizePost(a)];
+      complete = false;
+    }
+
+    if (posts.length && posts.every(p => p.id != null && claimedIds.has(p.id))) continue;
+    posts.forEach(p => { if (p.id != null) claimedIds.add(p.id); });
+    claimedIds.add(a.id);
+
+    posts = posts.slice().sort((x, y) => new Date(x.dateadded) - new Date(y.dateadded));
+    const latest = posts.reduce((max, p) => Math.max(max, new Date(p.dateadded).getTime() || 0), 0);
+
+    threads.push({
+      key: a.id,
+      complete,
+      posts,
+      latest,
+      gamename: posts.find(p => p.gamename)?.gamename,
+    });
+  }
+
+  threads.sort((x, y) => y.latest - x.latest);
+  return threads;
+}
+
+function matchesSearch(text, needle) {
+  return !needle || (text || '').toLowerCase().includes(needle);
+}
+
+function activityLink(id) {
+  return `https://planets.nu/#/activity/${id}`;
+}
+
+function PostView({ p, loggedInAs, gamename, needle }) {
+  return (
+    <>
+      <div style={S.feedMeta}>
+        <span style={S.feedAuthor}>{highlightText(p.sourcename, needle) || T.unknownUser}</span>
+        {p.sourcename === loggedInAs && <span style={S.ownBadge}>{T.you}</span>}
+        {(p.gamename || gamename) && <span style={S.feedGame}>{highlightText(T.inGame(p.gamename || gamename), needle)}</span>}
+        {(p.gamename || gamename) && Number.isFinite(p.turn) && <span style={S.feedGame}>{T.turnLabel(p.turn)}</span>}
+        {p.id != null && (
+          <a href={activityLink(p.id)} target="_blank" rel="noopener noreferrer" style={S.idLink}>
+            #{p.id}
+          </a>
+        )}
+        <span style={S.feedTime}>{formatDate(p.dateadded)}</span>
+      </div>
+      {p.message && <div style={S.feedMessage}>{renderMessage(p.message, needle)}</div>}
+    </>
+  );
+}
+
+// ── Thread-Liste ────────────────────────────────────────────────────────────
+function ThreadList({ threads, search, loggedInAs }) {
+  const [expanded, setExpanded] = useState(new Set());
+  const toggle = (key) => setExpanded(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
+  const needle = search.trim().toLowerCase();
+  const filtered = threads
+    .map(t => ({
+      ...t,
+      posts: needle
+        ? t.posts.filter(p =>
+            matchesSearch(p.message, needle) ||
+            matchesSearch(p.sourcename, needle) ||
+            matchesSearch(p.gamename, needle))
+        : t.posts,
+    }))
+    .filter(t => t.posts.length > 0);
+
+  if (threads.length === 0) {
+    return (
+      <div style={{color:'#2a4a7a',fontSize:11,letterSpacing:1,padding:'1rem 0'}}>
+        {T.emptyFeed}
+      </div>
+    );
+  }
+
+  if (filtered.length === 0) {
+    return (
+      <div style={{color:'#2a4a7a',fontSize:11,letterSpacing:1,padding:'1rem 0'}}>
+        {T.searchNoMatch}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {filtered.map(t => {
+        const [first, ...replies] = t.posts;
+        const isExpanded = needle ? true : expanded.has(t.key);
+        const visibleReplies = isExpanded ? replies : [];
+
+        return (
+          <div key={t.key} style={S.threadCard}>
+            {!t.complete && <div style={S.threadWarning}>{T.threadIncomplete}</div>}
+            <PostView p={first} loggedInAs={loggedInAs} gamename={t.gamename} needle={needle} />
+            {visibleReplies.map((p, i) => (
+              <div key={p.id ?? i} style={S.postDivider}>
+                <PostView p={p} loggedInAs={loggedInAs} gamename={t.gamename} needle={needle} />
+              </div>
+            ))}
+            {!needle && replies.length > 0 && (
+              <button style={S.repliesToggle} onClick={() => toggle(t.key)}>
+                {isExpanded ? T.hideReplies(replies.length) : T.showReplies(replies.length)}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Sonstige Aktivität (ohne Nachrichtentext) ─────────────────────────────────
+function OtherActivityList({ activities, search }) {
+  const needle = search.trim().toLowerCase();
+  const filtered = activities.filter(a =>
+    matchesSearch(a.sourcename, needle) || matchesSearch(a.gamename, needle));
+
+  if (filtered.length === 0) return null;
+
+  return (
+    <div style={S.card}>
+      <div style={S.sectionTitle}>{T.sectionOther}</div>
+      <div style={{fontSize:10,color:'#3a6a9a',marginBottom:'1rem',letterSpacing:1}}>
+        {T.otherHint}
+      </div>
+      {filtered.map(a => (
+        <div key={a.id} style={S.feedItem}>
+          <div style={S.feedMeta}>
+            <span style={S.feedAuthor}>{highlightText(a.sourcename, needle) || T.unknownUser}</span>
+            {a.gamename && <span style={S.feedGame}>{highlightText(T.inGame(a.gamename), needle)}</span>}
+            {Number.isFinite(a.turn) && <span style={S.feedGame}>{T.turnLabel(a.turn)}</span>}
+            {a.id != null && (
+              <a href={activityLink(a.id)} target="_blank" rel="noopener noreferrer" style={S.idLink}>
+                #{a.id}
+              </a>
+            )}
+            <span style={S.feedTime}>{formatDate(a.dateadded)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Haupt-App ────────────────────────────────────────────────────────────────
+function App() {
+  const [username, setUsername]     = useState('');
+  const [password, setPassword]     = useState('');
+  const [apikey, setApikey]         = useState('');
+  const [loggedInAs, setLoggedInAs] = useState('');
+  const [loading, setLoading]       = useState(false);
+  const [progress, setProgress]     = useState('');
+  const [error, setError]           = useState('');
+  const [threads, setThreads]       = useState([]);
+  const [otherActivities, setOtherActivities] = useState([]);
+  const [search, setSearch]         = useState('');
+
+  const loadActivityFeed = useCallback(async (key) => {
+    const LIMIT = 100;
+    let offset = 0;
+    let total = Infinity;
+    const all = [];
+
+    while (offset < total) {
+      setProgress(T.progressFeed(all.length, Number.isFinite(total) ? total : all.length));
+      const data = await apiFetch(`/account/activity?apikey=${encodeURIComponent(key)}&limit=${LIMIT}&offset=${offset}`);
+      if (data && data.success === false) throw new Error(data.error || T.errLogin);
+
+      const batch = (data && data.activity) || [];
+      all.push(...batch);
+      total = (data && Number.isFinite(data.totalcount)) ? data.totalcount : all.length;
+      offset += LIMIT;
+
+      if (batch.length === 0) break; // keine weiteren Einträge, egal was totalcount sagt
+    }
+
+    all.sort((a, b) => new Date(b.dateadded) - new Date(a.dateadded));
+
+    // Aktivitäten sind bereits absteigend sortiert – die ersten N sind die neuesten
+    const ownMessages = all.filter(a => a.message).slice(0, RECENT_LIMIT);
+    const withoutMessage = all.filter(a => !a.message).slice(0, RECENT_LIMIT);
+    setOtherActivities(withoutMessage);
+
+    const built = await buildThreads(key, ownMessages, (d, t) =>
+      setProgress(T.progressThreads(d, t)));
+    setThreads(built);
+  }, []);
+
+  const login = useCallback(async () => {
+    if (!username.trim() || !password) return;
+    setLoading(true);
+    setError('');
+    setProgress(T.progressLogin);
+    setThreads([]);
+    setOtherActivities([]);
+
+    try {
+      const data = await apiFetch(
+        `/account/login?username=${encodeURIComponent(username.trim())}&password=${encodeURIComponent(password)}`
+      );
+      if (!data || data.success === false) throw new Error((data && data.error) || T.errLogin);
+      if (!data.apikey) throw new Error(T.errNoApikey);
+
+      setApikey(data.apikey);
+      setLoggedInAs(username.trim());
+      setPassword('');
+
+      await loadActivityFeed(data.apikey);
+      setProgress('');
+    } catch(e) {
+      setError(e.message);
+      setProgress('');
+    } finally {
+      setLoading(false);
+    }
+  }, [username, password, loadActivityFeed]);
+
+  const logout = useCallback(() => {
+    setApikey('');
+    setLoggedInAs('');
+    setThreads([]);
+    setOtherActivities([]);
+    setSearch('');
+    setUsername('');
+    setPassword('');
+    setError('');
+    setProgress('');
+  }, []);
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={S.header}>
+        <div style={S.logoIcon}>✦</div>
+        <div>
+          <div style={S.logoText}>Planets.nu</div>
+          <div style={S.logoSub}>{T.subtitle}</div>
+        </div>
+      </div>
+
+      {/* Login */}
+      {!apikey && (
+        <div style={S.card}>
+          <div style={S.sectionTitle}>{T.sectionLogin}</div>
+          <div style={{display:'flex', flexDirection:'column', gap:'1rem'}}>
+            <div>
+              <label style={S.label}>{T.usernameLabel}</label>
+              <input
+                style={S.input}
+                type="text"
+                placeholder={T.usernamePlaceholder}
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && !loading && login()}
+                disabled={loading}
+              />
+            </div>
+            <div>
+              <label style={S.label}>{T.passwordLabel}</label>
+              <input
+                style={S.input}
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && !loading && login()}
+                disabled={loading}
+              />
+            </div>
+            <button
+              style={{...S.btn, alignSelf:'flex-start', ...(loading ? S.btnDisabled : {})}}
+              onClick={login}
+              disabled={loading}
+            >
+              {loading ? T.btnLoggingIn : T.btnLogin}
+            </button>
+          </div>
+          {error   && <div style={S.error}>{error}</div>}
+          {progress && <div style={S.progress}>// {progress}</div>}
+          <div style={{marginTop:'0.75rem',fontSize:10,color:'#2a4a7a',letterSpacing:1}}>
+            {T.proxyNote}
+          </div>
+        </div>
+      )}
+
+      {/* Activity Feed */}
+      {apikey && (
+        <>
+          <div style={{...S.card, display:'flex', alignItems:'center', gap:12, flexWrap:'wrap'}}>
+            <div style={{color:'#6ab0ff', fontSize:12, letterSpacing:1}}>
+              {T.loggedInAs(loggedInAs)}
+            </div>
+            <button style={{...S.btn, marginTop:0, marginLeft:'auto'}} onClick={logout}>
+              {T.btnLogout}
+            </button>
+          </div>
+
+          {error && <div style={{...S.error, marginBottom:'1rem'}}>{error}</div>}
+
+          {loading ? (
+            <Spinner text={progress || T.loading} />
+          ) : (
+            <>
+              <div style={S.card}>
+                <div style={S.sectionTitle}>{T.sectionFeed}</div>
+                <div style={{fontSize:10,color:'#3a6a9a',marginBottom:'1rem',letterSpacing:1}}>
+                  {T.feedHint} · {T.limitHint(RECENT_LIMIT)}
+                </div>
+                <div style={S.searchWrap}>
+                  <input
+                    style={S.input}
+                    type="text"
+                    placeholder={T.searchPlaceholder}
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                  />
+                </div>
+                <ThreadList threads={threads} search={search} loggedInAs={loggedInAs} />
+              </div>
+              <OtherActivityList activities={otherActivities} search={search} />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
